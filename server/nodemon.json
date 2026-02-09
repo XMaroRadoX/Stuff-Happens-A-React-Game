@@ -1,0 +1,19 @@
+{
+    "watch": [
+        "./server"
+    ],
+    "ext": "js,mjs,json",
+    "ignore": [
+        "*.test.js",
+        "node_modules/*",
+        "**/*.sqlite*",
+        "tests/*",
+        "coverage/*"
+    ],
+    "delay": "1000",
+    "env": {
+        "NODE_ENV": "development"
+    },
+    "legacyWatch": true,
+    "polling": true
+}

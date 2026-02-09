@@ -1,0 +1,31 @@
+{
+  "name": "stuff-happens-game",
+  "version": "1.0.0",
+  "description": "A single-player web application for the board game 'Stuff Happens'.",
+  "main": "index.mjs",
+  "type": "module",
+  "scripts": {
+    "start": "nodemon index.mjs",
+    "seed": "node sql/scripts/seedcards.js",
+    "init-db": "node sql/scripts/initDb.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "express": "^4.21.2",
+    "express-session": "^1.18.1",
+    "express-validator": "^7.0.1",
+    "morgan": "^1.10.0",
+    "morgan-body": "^2.6.9",
+    "passport": "^0.7.0",
+    "passport-local": "^1.0.0",
+    "sqlite3": "^5.1.7",
+    "stuff-happens-game": "file:"
+  },
+  "devDependencies": {
+    "jest": "^29.7.0",
+    "nodemon": "^3.1.10",
+    "supertest": "^7.1.1"
+  },
+  "author": "Marwan",
+  "license": "MIT"
+}

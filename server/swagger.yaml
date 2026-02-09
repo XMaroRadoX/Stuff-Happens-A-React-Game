@@ -1,0 +1,641 @@
+openapi: 3.0.0
+info:
+  title: Stuff Happens Web App API
+  version: 1.0.0
+  description: |
+    API for a board-game-style SPA "Stuff Happens" - see course exam.
+    
+    ## Game Rules & Win/Lose Conditions
+    
+    ### Registered Users (Full Game)
+    - **Win Condition**: Collect 6 cards by correctly guessing their positions
+    - **Lose Condition**: Make 3 incorrect guesses (misses)
+    - Games continue until either win or lose condition is met
+    - Game history is saved and accessible via /games/history
+    
+    ### Anonymous Users (Demo Game) 
+    - Games automatically end after the first round regardless of outcome
+    - **Win**: Correct guess on the single card
+    - **Lose**: Incorrect guess or timeout on the single card
+    - No game history is saved
+    
+    ### Game States
+    - `waiting-for-round`: Ready to start a new round
+    - `in-round`: Player is currently guessing card position
+    - `waiting-for-confirmation`: Round completed, waiting for confirmation
+    - `won`: Game finished with win condition met
+    - `lost`: Game finished with lose condition met
+servers:
+  - url: http://localhost:3000/api
+tags:
+  - name: Auth
+  - name: Cards
+  - name: Game
+  - name: History
+
+paths:
+  /auth/register:
+    post:
+      tags: [Auth]
+      summary: Register new user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: ["username", "password"]
+              properties:
+                username:
+                  type: string
+                  example: "bob@example.com"
+                password:
+                  type: string
+                  example: "mypassword"
+      responses:
+        '201':
+          description: User registered successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '400':
+          description: Missing required fields
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: User already exists
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /auth/login:
+    post:
+      tags: [Auth]
+      summary: Login user, set session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: ["username", "password"]
+              properties:
+                username:
+                  type: string
+                  example: "bob@example.com"
+                password:
+                  type: string
+                  example: "mypassword"
+      responses:
+        '200':
+          description: User info, session cookie set
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '401':
+          description: Invalid credentials
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /auth/logout:
+    post:
+      tags: [Auth]
+      summary: Logout and clear session
+      responses:
+        '200':
+          description: Logged out successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+
+  /auth/session/current:
+    get:
+      tags: [Auth]
+      summary: Get current session user info
+      responses:
+        '200':
+          description: User info
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '401':
+          description: Not authenticated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /cards/demo:
+    get:
+      tags: [Cards]
+      summary: Get 3 random cards for demo play
+      responses:
+        '200':
+          description: Array of 3 cards
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CardFull'
+
+  /cards/{id}:
+    get:
+      tags: [Cards]
+      summary: Get full info about a card by ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Card info
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CardFull'
+        '400':
+          description: Invalid card ID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Card not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /cards/{id}/image:
+    get:
+      tags: [Cards]
+      summary: Get image file for a specific card
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Card image file
+          content:
+            image/webp:
+              schema:
+                type: string
+                format: binary
+        '400':
+          description: Invalid card ID
+          content:
+            text/plain:
+              schema:
+                type: string
+        '404':
+          description: Image not found
+          content:
+            text/plain:
+              schema:
+                type: string
+
+  /games:
+    post:
+      tags: [Game]
+      summary: Start new game (both registered and anonymous users)
+      description: |
+        Creates a new game instance. Behavior differs based on authentication:
+        
+        **Registered Users**: Full game with win/lose conditions:
+        - Win by collecting 6 cards
+        - Lose after 3 misses
+        - Game history saved
+        
+        **Anonymous Users**: Demo game:
+        - Automatically ends after first round
+        - Win/lose based on single guess
+        - No history saved
+      responses:
+        '200':
+          description: Game created, initial cards
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  gameId:
+                    type: integer
+                    example: 17
+                  initialCards:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CardFull'
+
+  /games/current:
+    get:
+      tags: [Game]
+      summary: Get current game state
+      responses:
+        '200':
+          description: Current game status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GameState'
+        '404':
+          description: No active game found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /games/current/round:
+    post:
+      tags: [Game]
+      summary: Start next round (draw new card)
+      responses:
+        '200':
+          description: New card to guess
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  card:
+                    $ref: '#/components/schemas/CardNoIndex'
+                  round:
+                    type: integer
+                    example: 4
+                  timeout:
+                    type: integer
+                    example: 30
+                    description: 'Seconds to guess'
+        '404':
+          description: No active game found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '400':
+          description: Cannot start new round in current state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /games/current/guess:
+    post:
+      tags: [Game]
+      summary: Submit guess for card placement
+      description: |
+        Submit a position guess for where the current card should be placed.
+        
+        **Win/Lose Logic**:
+        - **Correct guess**: Card is added to player's collection
+        - **Incorrect guess**: Miss counter increases
+        - **Registered users**: Game ends when 6 cards collected (win) or 3 misses (lose)
+        - **Anonymous users**: Game ends immediately after this guess regardless of outcome
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                position:
+                  type: integer
+                  description: 'Insert position (0-based index)'
+                  example: 2
+      responses:
+        '200':
+          description: Guess result with updated game state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GuessResult'
+        '400':
+          description: Invalid position or game state error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /games/current/timeout:
+    post:
+      tags: [Game]
+      summary: Handle round timeout (30 seconds expired)
+      description: |
+        Called when the 30-second timer expires without a guess.
+        Treats it as an incorrect guess and updates game state accordingly.
+      responses:
+        '200':
+          description: Timeout handled, game state updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GuessResult'
+        '400':
+          description: Game is not in a state that can timeout
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No active game found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /games/current/confirm:
+    post:
+      tags: [Game]
+      summary: Confirm round result, ready for next
+      responses:
+        '200':
+          description: Confirmation OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: "ready"
+
+  /games/current/end:
+    post:
+      tags: [Game]
+      summary: Abandon or finish current game
+      responses:
+        '200':
+          description: Game abandoned or ended
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: "abandoned"
+
+  /games/history:
+    get:
+      tags: [History]
+      summary: List past games for user (requires authentication)
+      responses:
+        '200':
+          description: Array of game summaries
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/GameSummary'
+        '401':
+          description: Not authenticated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /games/{id}:
+    get:
+      tags: [History]
+      summary: Get details for a finished game (requires authentication)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Full game data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GameDetail'
+        '404':
+          description: Game not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Not authenticated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+components:
+  schemas:
+    User:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 1
+        username:
+          type: string
+          example: "bob@example.com"
+      required: ["id", "username"]
+
+    CardFull:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 15
+        name:
+          type: string
+          example: "Your date texts their ex during dinner"
+        image:
+          type: string
+          example: "love_img15.webp"
+        badLuckIndex:
+          type: number
+          format: float
+          example: 42.5
+      required: ["id", "name", "image", "badLuckIndex"]
+
+    CardNoIndex:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 23
+        name:
+          type: string
+          example: "You accidentally call your partner by your ex's name"
+        image:
+          type: string
+          example: "love_img23.webp"
+      required: ["id", "name", "image"]
+
+    GameState:
+      type: object
+      properties:
+        gameId:
+          type: integer
+          example: 42
+        cards:
+          type: array
+          items:
+            $ref: '#/components/schemas/CardFull'
+          description: "Player's current cards, sorted by badLuckIndex"
+        round:
+          type: integer
+          example: 3
+          description: "Current round number"
+        misses:
+          type: integer
+          example: 1
+          description: "Number of incorrect guesses (max 3 for registered users)"
+        state:
+          type: string
+          enum: ["waiting-for-round", "in-round", "waiting-for-confirmation", "won", "lost"]
+          example: "waiting-for-round"
+          description: |
+            Current game state:
+            - waiting-for-round: Ready for next round
+            - in-round: Player guessing card position
+            - waiting-for-confirmation: Round completed, awaiting confirmation
+            - won: Game finished successfully (6 cards for registered, correct guess for anonymous)
+            - lost: Game finished unsuccessfully (3 misses for registered, incorrect guess for anonymous)
+        history:
+          type: array
+          items:
+            type: object
+            properties:
+              cardId:
+                type: integer
+              name:
+                type: string
+              won:
+                type: boolean
+              round:
+                type: integer
+          description: "History of cards encountered in this game"
+      required: ["gameId", "cards", "round", "misses", "state"]
+
+    GuessResult:
+      type: object
+      properties:
+        result:
+          type: string
+          enum: ["correct", "incorrect", "timeout"]
+          example: "correct"
+          description: "Result of the guess"
+        card:
+          $ref: '#/components/schemas/CardFull'
+          description: "Full details of the card that was guessed (only shown after guess)"
+        cards:
+          type: array
+          items:
+            $ref: '#/components/schemas/CardFull'
+          description: "Updated player cards if guess was correct"
+        message:
+          type: string
+          example: "Correct! You won the card."
+          description: "User-friendly message about the result"
+        misses:
+          type: integer
+          example: 1
+          description: "Updated number of incorrect guesses (max 3 for registered users)"
+        round:
+          type: integer
+          example: 4
+          description: "Current round number"
+        gameState:
+          type: string
+          enum: ["in-progress", "won", "lost"]
+          example: "in-progress"
+          description: |
+            Overall game state after this guess:
+            - in-progress: Game continues
+            - won: Win condition met (6 cards for registered, correct guess for anonymous)
+            - lost: Lose condition met (3 misses for registered, incorrect/timeout for anonymous)
+      required: ["result", "card", "message", "misses", "round"]
+
+    GameSummary:
+      type: object
+      properties:
+        gameId:
+          type: integer
+        startedAt:
+          type: string
+          format: date-time
+        finishedAt:
+          type: string
+          format: date-time
+        outcome:
+          type: string
+          enum: ["win", "lose", "abandoned"]
+          description: "Game outcome: win (6 cards collected), lose (3 misses), or abandoned (manually ended)"
+        cardsCollected:
+          type: integer
+          description: "Number of cards successfully collected (max 6)"
+        misses:
+          type: integer
+          description: "Number of incorrect guesses (max 3)"
+        rounds:
+          type: integer
+          description: "Total number of rounds played"
+        cardNames:
+          type: array
+          items:
+            type: string
+          description: "Names of all cards encountered during the game"
+
+    GameDetail:
+      type: object
+      properties:
+        gameId:
+          type: integer
+        startedAt:
+          type: string
+          format: date-time
+        finishedAt:
+          type: string
+          format: date-time
+        outcome:
+          type: string
+        cards:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: integer
+              name:
+                type: string
+              image:
+                type: string
+              badLuckIndex:
+                type: number
+                format: float
+              won:
+                type: boolean
+              round:
+                type: integer
+
+    Error:
+      type: object
+      properties:
+        error:
+          type: string
